@@ -1,0 +1,86 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  username  String
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tasks       Task[]
+  dailyMetrics DailyMetrics[]
+  history     History[]
+  settings    Settings?
+
+  @@map("users")
+}
+
+model Task {
+  id          String    @id @default(uuid())
+  title       String
+  completed   Boolean   @default(false)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  date        String
+  userId      String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+  @@index([userId, completed])
+  @@map("tasks")
+}
+
+model DailyMetrics {
+  id         String  @id @default(uuid())
+  date       String
+  sleepHours Float
+  energy     Int
+  focus      Int
+  stress     Int
+  dayRating  Int
+  obstacle   String?
+  reflection String?
+  userId     String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("daily_metrics")
+}
+
+model History {
+  id             String @id @default(uuid())
+  date           String
+  completedTasks Int
+  totalTasks     Int
+  completionRate Float
+  perfectDay     Boolean
+  userId         String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId])
+  @@map("history")
+}
+
+model Settings {
+  id        String @id @default(uuid())
+  username  String @default("User")
+  theme     String @default("dark")
+  dailyGoal Int    @default(5)
+  userId    String @unique
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("settings")
+}
