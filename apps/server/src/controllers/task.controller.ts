@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import prisma from '../lib/prisma.js';
 import { AppError } from '../lib/errors.js';
+import { createTaskSchema, updateTaskSchema } from '../schemas/task.schema.js';
 import { upsertDayHistory } from '../utils/history.js';
 
 function getTodayDate(): string {
@@ -21,7 +22,7 @@ export const getTodayTasks = async (
         userId,
         date: today,
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { position: 'asc' },
     });
 
     res.json({
@@ -40,12 +41,25 @@ export const createTask = async (
 ) => {
   try {
     const userId = req.userId!;
-    const { title } = req.body;
     const today = getTodayDate();
+
+    const parsed = createTaskSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new AppError(parsed.error.issues[0]?.message || 'Invalid input', 400);
+    }
+
+    const { title } = parsed.data;
+    const priority = typeof req.body.priority === 'string' ? req.body.priority : 'medium';
+
+    const existingTasks = await prisma.task.count({
+      where: { userId, date: today },
+    });
 
     const task = await prisma.task.create({
       data: {
         title,
+        priority,
+        position: existingTasks,
         date: today,
         userId,
       },
@@ -82,13 +96,29 @@ export const updateTask = async (
       throw new AppError('Task not found', 404);
     }
 
+    const parsed = updateTaskSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new AppError(parsed.error.issues[0]?.message || 'Invalid input', 400);
+    }
+
+    const updates: Record<string, unknown> = { ...parsed.data };
+
+    if (typeof req.body.priority === 'string') {
+      updates.priority = req.body.priority;
+    }
+    if (typeof req.body.position === 'number') {
+      updates.position = req.body.position;
+    }
+
+    if (req.body.completed === true) {
+      updates.completedAt = new Date();
+    } else if (req.body.completed === false) {
+      updates.completedAt = null;
+    }
+
     const task = await prisma.task.update({
       where: { id },
-      data: {
-        ...req.body,
-        ...(req.body.completed === true && { completedAt: new Date() }),
-        ...(req.body.completed === false && { completedAt: null }),
-      },
+      data: updates,
     });
 
     await upsertDayHistory(userId, existingTask.date);

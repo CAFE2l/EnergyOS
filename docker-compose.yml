@@ -1,0 +1,55 @@
+version: '3.8'
+
+services:
+  # Production web service
+  energyos-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: energyos-web
+    ports:
+      - "8080:80"
+    environment:
+      - NODE_ENV=production
+      # Add Firebase config if needed
+      # - VITE_FIREBASE_API_KEY=${FIREBASE_API_KEY}
+      # - VITE_FIREBASE_AUTH_DOMAIN=${FIREBASE_AUTH_DOMAIN}
+      # - VITE_FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}
+    restart: unless-stopped
+    networks:
+      - energyos-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Development service (optional)
+  energyos-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: energyos-dev
+    ports:
+      - "3000:3000"
+      - "5173:5173"  # Vite dev server
+    environment:
+      - NODE_ENV=development
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/dist
+    restart: unless-stopped
+    networks:
+      - energyos-network
+    profiles:
+      - dev
+
+networks:
+  energyos-network:
+    driver: bridge
+
+volumes:
+  node_modules:
+  dist:

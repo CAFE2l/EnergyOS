@@ -1,19 +1,19 @@
 import { db } from '@/database/index';
 import type { DailyDebrief } from '@/types/index';
+import { isDevOrPreview } from '@/lib/env';
+import { getLocalDateString, subtractLocalDays } from '@/lib/dates';
 
-export async function seedTestData() {
-  // Check if data already exists
+export async function seedTestData(): Promise<void> {
+  if (!isDevOrPreview()) return;
+
   const existingDebriefs = await db.daily_debrief.count();
-  if (existingDebriefs >= 7) return; // Already seeded
+  if (existingDebriefs >= 7) return;
 
   const debriefs: DailyDebrief[] = [];
-  const today = new Date();
+  const today = getLocalDateString();
 
-  // Generate 30 days of test data
   for (let i = 29; i >= 0; i--) {
-    const date = new Date(today);
-    date.setDate(date.getDate() - i);
-    const dateStr = date.toISOString().split('T')[0];
+    const dateStr = subtractLocalDays(today, i);
 
     const obstacles = [
       'poor_sleep',
@@ -28,13 +28,13 @@ export async function seedTestData() {
     const debrief: DailyDebrief = {
       id: crypto.randomUUID(),
       date: dateStr,
-      rating: Math.floor(Math.random() * 5) + 6, // 6-10
+      rating: Math.floor(Math.random() * 5) + 6,
       missionStatus: Math.random() > 0.3 ? 'yes' : Math.random() > 0.5 ? 'partial' : 'no',
-      sleepHours: Math.round((Math.random() * 3 + 6) * 10) / 10, // 6-9 hours
-      energy: Math.floor(Math.random() * 5) + 5, // 5-10
-      focus: Math.floor(Math.random() * 5) + 5, // 5-10
-      stress: Math.floor(Math.random() * 6) + 2, // 2-8
-      obstacle: obstacles[Math.floor(Math.random() * obstacles.length)] as any,
+      sleepHours: Math.round((Math.random() * 3 + 6) * 10) / 10,
+      energy: Math.floor(Math.random() * 5) + 5,
+      focus: Math.floor(Math.random() * 5) + 5,
+      stress: Math.floor(Math.random() * 6) + 2,
+      obstacle: obstacles[Math.floor(Math.random() * obstacles.length)] as DailyDebrief['obstacle'],
       obstacleDescription: 'Working on this.',
       reflection: 'Good day overall. Need to improve focus tomorrow.',
       createdAt: new Date(dateStr),
@@ -43,7 +43,6 @@ export async function seedTestData() {
     debriefs.push(debrief);
   }
 
-  // Bulk insert
   await db.daily_debrief.bulkAdd(debriefs);
-  console.log('✓ Test data seeded');
+  console.info('[dev] Test debrief data seeded (30 days)');
 }

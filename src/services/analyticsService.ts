@@ -1,31 +1,29 @@
 import type { DailyDebrief, HistoryEntry, WeeklyReport, MonthlyReport } from '@/types/index';
 import { getMostFrequentObstacle } from '@/utils/insightsEngine';
-import { getAllHistory } from '@/database/index';
+import { getLocalDateString } from '@/lib/dates';
 
 export function getDateRange(days: number): { start: string; end: string } {
   const end = new Date();
   const start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000);
 
   return {
-    start: start.toISOString().split('T')[0],
-    end: end.toISOString().split('T')[0],
+    start: getLocalDateString(start),
+    end: getLocalDateString(end),
   };
 }
 
-export async function getDisciplineScore(debriefs: DailyDebrief[], taskHistory: HistoryEntry[]): Promise<number> {
+export function computeDisciplineScore(debriefs: DailyDebrief[], taskHistory: HistoryEntry[]): number {
   if (debriefs.length === 0 && taskHistory.length === 0) return 0;
 
   let score = 0;
   let count = 0;
 
-  // Average rating from debriefs
   if (debriefs.length > 0) {
     const avgRating = debriefs.reduce((sum, d) => sum + d.rating, 0) / debriefs.length;
     score += (avgRating / 10) * 100;
     count++;
   }
 
-  // Task completion percentage
   if (taskHistory.length > 0) {
     const avgCompletion = taskHistory.reduce((sum, h) => sum + h.percentage, 0) / taskHistory.length;
     score += avgCompletion;
@@ -35,14 +33,17 @@ export async function getDisciplineScore(debriefs: DailyDebrief[], taskHistory: 
   return Math.round(count > 0 ? score / count : 0);
 }
 
-export async function getAverageMetrics(debriefs: DailyDebrief[], days?: number) {
+export async function getDisciplineScore(debriefs: DailyDebrief[], taskHistory: HistoryEntry[]): Promise<number> {
+  return computeDisciplineScore(debriefs, taskHistory);
+}
+
+export function computeAverageMetrics(debriefs: DailyDebrief[], days?: number) {
   let filtered = debriefs;
 
   if (days) {
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - days);
-    const cutoffStr = cutoffDate.toISOString().split('T')[0];
-
+    const cutoffStr = getLocalDateString(cutoffDate);
     filtered = debriefs.filter(d => d.date >= cutoffStr);
   }
 
@@ -65,8 +66,11 @@ export async function getAverageMetrics(debriefs: DailyDebrief[], days?: number)
   };
 }
 
-export async function getCompletionTrendData(days: number = 7) {
-  const history = await getAllHistory();
+export async function getAverageMetrics(debriefs: DailyDebrief[], days?: number) {
+  return computeAverageMetrics(debriefs, days);
+}
+
+export function computeCompletionTrendData(history: HistoryEntry[], days: number = 7) {
   const { start, end } = getDateRange(days);
 
   return history
@@ -80,7 +84,17 @@ export async function getCompletionTrendData(days: number = 7) {
     }));
 }
 
-export async function getDebriefTrendData(debriefs: DailyDebrief[], metric: 'rating' | 'focus' | 'energy' | 'sleep' | 'stress', days: number = 7) {
+export async function getCompletionTrendData(days: number = 7) {
+  const { getAllHistory } = await import('@/database/index');
+  const history = await getAllHistory();
+  return computeCompletionTrendData(history, days);
+}
+
+export function computeDebriefTrendData(
+  debriefs: DailyDebrief[],
+  metric: 'rating' | 'focus' | 'energy' | 'sleep' | 'stress',
+  days: number = 7
+) {
   const { start } = getDateRange(days);
 
   const filtered = debriefs
@@ -96,15 +110,21 @@ export async function getDebriefTrendData(debriefs: DailyDebrief[], metric: 'rat
   });
 }
 
-export async function getObstacleAnalysis(debriefs: DailyDebrief[], days: number = 30) {
+export async function getDebriefTrendData(debriefs: DailyDebrief[], metric: 'rating' | 'focus' | 'energy' | 'sleep' | 'stress', days: number = 7) {
+  return computeDebriefTrendData(debriefs, metric, days);
+}
+
+export function computeObstacleAnalysis(debriefs: DailyDebrief[], days: number = 30) {
   const { start } = getDateRange(days);
 
-  const filtered = debriefs.filter(d => d.date >= start);
+  const filtered = debriefs.filter(d => d.date >= start && d.obstacle !== 'none');
   const obstacleCount: Record<string, number> = {};
 
   filtered.forEach(d => {
     obstacleCount[d.obstacle] = (obstacleCount[d.obstacle] || 0) + 1;
   });
+
+  if (filtered.length === 0) return [];
 
   return Object.entries(obstacleCount)
     .map(([obstacle, count]) => ({
@@ -115,12 +135,16 @@ export async function getObstacleAnalysis(debriefs: DailyDebrief[], days: number
     .sort((a, b) => b.count - a.count);
 }
 
-export async function generateWeeklyReport(debriefs: DailyDebrief[], taskHistory: HistoryEntry[]): Promise<WeeklyReport> {
+export async function getObstacleAnalysis(debriefs: DailyDebrief[], days: number = 30) {
+  return computeObstacleAnalysis(debriefs, days);
+}
+
+export function generateWeeklyReport(debriefs: DailyDebrief[], taskHistory: HistoryEntry[]): WeeklyReport {
   const today = new Date();
   const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-  const startDate = weekAgo.toISOString().split('T')[0];
-  const endDate = today.toISOString().split('T')[0];
+  const startDate = getLocalDateString(weekAgo);
+  const endDate = getLocalDateString(today);
 
   const weekDebriefs = debriefs.filter(d => d.date >= startDate && d.date <= endDate);
   const weekHistory = taskHistory.filter(h => h.date >= startDate && h.date <= endDate);
@@ -201,14 +225,14 @@ export async function generateMonthlyReport(debriefs: DailyDebrief[], taskHistor
   const today = new Date();
   const monthAgo = new Date(today.getFullYear(), today.getMonth() - 1, today.getDate());
 
-  const startDate = monthAgo.toISOString().split('T')[0];
-  const endDate = today.toISOString().split('T')[0];
+  const startDate = getLocalDateString(monthAgo);
+  const endDate = getLocalDateString(today);
 
   const monthDebriefs = debriefs.filter(d => d.date >= startDate && d.date <= endDate);
   const monthHistory = taskHistory.filter(h => h.date >= startDate && h.date <= endDate);
 
   // Generate current month report
-  const currentReport = await generateWeeklyReport(monthDebriefs, monthHistory) as MonthlyReport;
+  const currentReport = generateWeeklyReport(monthDebriefs, monthHistory) as MonthlyReport;
 
   currentReport.monthLabel = today.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 

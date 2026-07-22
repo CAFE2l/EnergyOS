@@ -53,6 +53,47 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+html[data-theme='light'] body {
+  @apply bg-gray-100 text-gray-900;
+}
+
+html[data-theme='light'] .bg-gray-950 {
+  @apply bg-gray-100;
+}
+
+html[data-theme='light'] .bg-gray-900 {
+  @apply bg-white;
+}
+
+html[data-theme='light'] .bg-gray-800 {
+  @apply bg-gray-50;
+}
+
+html[data-theme='light'] .border-gray-800,
+html[data-theme='light'] .border-gray-700 {
+  @apply border-gray-200;
+}
+
+html[data-theme='light'] .text-gray-100 {
+  @apply text-gray-900;
+}
+
+html[data-theme='light'] .text-gray-200 {
+  @apply text-gray-800;
+}
+
+html[data-theme='light'] .text-gray-300 {
+  @apply text-gray-700;
+}
+
+html[data-theme='light'] .text-gray-400 {
+  @apply text-gray-600;
+}
+
+html[data-theme='light'] .text-gray-500 {
+  @apply text-gray-500;
+}
+
 ::-webkit-scrollbar {
   @apply w-2;
 }
@@ -63,4 +104,20 @@ body {
 
 ::-webkit-scrollbar-thumb {
   @apply bg-gray-700 rounded-full hover:bg-gray-600;
+}
+
+/* Drag and drop styles */
+[data-dnd-kit-draggable] {
+  touch-action: none;
+}
+
+.drag-overlay {
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+  cursor: grabbing;
+}
+
+/* Keyboard focus styles for accessibility */
+[data-dnd-kit-focusable]:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
 }

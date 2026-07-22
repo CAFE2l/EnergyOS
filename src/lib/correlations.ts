@@ -1,6 +1,7 @@
 import type { DailyDebrief, CorrelationInsight, ObstacleType } from '@/types/index';
 
 const OBSTACLE_LABELS: Record<ObstacleType, string> = {
+  none: 'No obstacles today',
   poor_sleep: 'Poor Sleep',
   phone: 'Phone',
   social_media: 'Social Media',
@@ -21,7 +22,7 @@ function avg(values: number[]): number {
 function mostFrequent(items: (ObstacleType | null)[]): ObstacleType | null {
   const counts = new Map<ObstacleType, number>();
   for (const item of items) {
-    if (!item) continue;
+    if (!item || item === 'none') continue;
     counts.set(item, (counts.get(item) ?? 0) + 1);
   }
   let maxCount = 0;

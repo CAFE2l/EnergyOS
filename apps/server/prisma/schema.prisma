@@ -7,28 +7,72 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+/// `id` is the Firebase Auth UID (serves as firebase_uid — no separate column needed).
 model User {
-  id        String   @id @default(uuid())
-  email     String   @unique
-  username  String
-  password  String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            String    @id
+  email         String    @unique
+  username      String
+  password      String
+  avatarUrl     String?
+  isPublic      Boolean   @default(false) @map("is_public")
+  xpTotal       Int       @default(0) @map("xp_total")
+  xpWeekly      Int       @default(0) @map("xp_weekly")
+  currentStreak Int       @default(0) @map("current_streak")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  lastSyncAt    DateTime? @map("last_sync_at")
 
-  tasks       Task[]
-  dailyMetrics DailyMetrics[]
-  history     History[]
-  settings    Settings?
+  tasks          Task[]
+  dailyMetrics   DailyMetrics[]
+  history        History[]
+  settings       Settings?
+  dailySnapshots DailySnapshot[]
+  xpLedger       XpLedgerEntry[]
 
   @@map("users")
+}
+
+model DailySnapshot {
+  id               Int      @id @default(autoincrement())
+  userId           String   @map("user_id")
+  date             String
+  tasksCompleted   Int      @map("tasks_completed")
+  tasksTotal       Int      @map("tasks_total")
+  completionRate   Float    @map("completion_rate")
+  debriefCompleted Boolean  @map("debrief_completed")
+  xpEarned         Int      @map("xp_earned")
+  syncedAt         DateTime @default(now()) @map("synced_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId])
+  @@map("daily_snapshots")
+}
+
+model XpLedgerEntry {
+  id            Int      @id @default(autoincrement())
+  userId        String   @map("user_id")
+  amount        Int
+  reason        String
+  referenceDate String   @map("reference_date")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, referenceDate])
+  @@map("xp_ledger")
 }
 
 model Task {
   id          String    @id @default(uuid())
   title       String
+  priority    String    @default("medium")
+  position    Int       @default(0)
   completed   Boolean   @default(false)
   completedAt DateTime?
   createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
   date        String
   userId      String
 
@@ -36,6 +80,7 @@ model Task {
 
   @@index([userId, date])
   @@index([userId, completed])
+  @@index([userId, priority])
   @@map("tasks")
 }
 
@@ -78,7 +123,33 @@ model Settings {
   username  String @default("User")
   theme     String @default("dark")
   dailyGoal Int    @default(5)
-  userId    String @unique
+
+  bio          String  @default("")
+  timezone     String  @default("UTC")
+  country      String  @default("")
+  language     String  @default("en")
+  wakeUpTime   String  @default("07:00")
+  sleepGoal    Float   @default(8)
+
+  accentColor  String  @default("blue")
+  animations   Boolean @default(true)
+  compactMode  Boolean @default(false)
+  fontSize     String  @default("medium")
+
+  defaultPriority     String  @default("medium")
+  morningReminder     Boolean @default(false)
+  missionSorting      String  @default("manual")
+  defaultDashboard    String  @default("today")
+  startOfWeek         String  @default("monday")
+
+  desktopNotifications     Boolean @default(true)
+  missionReminders         Boolean @default(true)
+  dailyDebriefReminder     Boolean @default(true)
+  weeklySummary            Boolean @default(false)
+  monthlyReport            Boolean @default(false)
+  achievementNotifications Boolean @default(true)
+
+  userId String @unique
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

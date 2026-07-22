@@ -1,35 +1,49 @@
 import { useEffect, useState, useCallback } from 'react';
 import { motion } from 'framer-motion';
+import { Trophy, Zap } from 'lucide-react';
 import { MainLayout } from '@/layouts/MainLayout';
+import { useAuth } from '@/contexts/AuthContext';
 import { useTodayTasks } from '@/hooks/useTodayTasks';
 import { useHistory } from '@/hooks/useHistory';
-import { useSettings } from '@/hooks/useSettings';
+import { useStreak } from '@/hooks/useStreak';
 import { useDebrief } from '@/hooks/useDebrief';
 import { useToast } from '@/hooks/useToast';
-import { initializeSettings } from '@/database/index';
 import { seedTestData } from '@/utils/seedData';
+import { calculateDayStats } from '@/database/index';
+import { getLocalDateString } from '@/lib/dates';
 import { ToastContainer } from '@/components/ui/Toast';
 import { TasksSection } from '@/components/common/TasksSection';
 import { DebriefDashboardCard } from '@/components/debrief/DebriefDashboardCard';
 import { DebriefModal } from '@/components/debrief/DebriefModal';
 import { QuickAnalytics } from '@/components/analytics/QuickAnalytics';
+import { AchievementBadge } from '@/components/leaderboard';
+import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import type { DebriefFormData } from '@/types/index';
 
 export function Dashboard() {
   const [mounted, setMounted] = useState(false);
   const [debriefModalOpen, setDebriefModalOpen] = useState(false);
+  const { profile } = useAuth();
   const { tasks } = useTodayTasks();
-  const { calculateStats } = useHistory();
-  const { settings, loading: settingsLoading } = useSettings();
+  const { stats } = useHistory();
+  const { streak, totalXP, weeklyXP, level, dailyXP } = useStreak();
   const { todayDebrief, submitDebrief } = useDebrief();
   const { toasts, removeToast } = useToast();
 
   useEffect(() => {
-    (async () => {
-      await initializeSettings();
-      await seedTestData();
-      setMounted(true);
-    })();
+    let cancelled = false;
+    seedTestData()
+      .catch((err) => {
+        console.error('Seed data failed (non-critical):', err);
+      })
+      .then(() => calculateDayStats(getLocalDateString()))
+      .catch((err) => {
+        console.error('Day stats sync failed (non-critical):', err);
+      })
+      .finally(() => {
+        if (!cancelled) setMounted(true);
+      });
+    return () => { cancelled = true; };
   }, []);
 
   const handleDebriefOpen = useCallback(() => {
@@ -41,10 +55,10 @@ export function Dashboard() {
   }, [submitDebrief]);
 
   const handleDebriefSkip = useCallback(async () => {
-    // Skip is recorded by not saving; we could add a skip log later
+    // Skip is recorded by not saving
   }, []);
 
-  if (!mounted || settingsLoading) {
+  if (!mounted) {
     return (
       <MainLayout>
         <div className="space-y-8">
@@ -55,7 +69,7 @@ export function Dashboard() {
     );
   }
 
-  const stats = calculateStats();
+  const dashboardStats = stats;
   const completedCount = tasks.filter(t => t.completed).length;
   const progressPercentage = tasks.length > 0 ? (completedCount / tasks.length) * 100 : 0;
 
@@ -76,7 +90,7 @@ export function Dashboard() {
       >
         <div className="space-y-2">
           <h1 className="text-4xl font-bold text-gray-100">
-            {getGreeting()}, {settings?.username || 'User'}
+            {getGreeting()}, {profile?.username || 'User'}
           </h1>
           <p className="text-gray-400">
             {new Date().toLocaleDateString('pt-BR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
@@ -110,10 +124,10 @@ export function Dashboard() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[
-            { label: 'Dias Perfeitos', value: stats.perfectDays, color: 'from-green-500 to-green-600' },
-            { label: 'Sequência', value: stats.streak, color: 'from-orange-500 to-orange-600' },
-            { label: 'Total Completas', value: stats.totalCompleted, color: 'from-blue-500 to-blue-600' },
-            { label: 'Taxa Conclusão', value: `${stats.avgCompletion}%`, color: 'from-purple-500 to-purple-600' },
+            { label: 'Dias Perfeitos', value: dashboardStats.perfectDays, color: 'from-green-500 to-green-600' },
+            { label: 'Sequência', value: streak, color: 'from-orange-500 to-orange-600' },
+            { label: 'Total Completas', value: dashboardStats.totalCompleted, color: 'from-blue-500 to-blue-600' },
+            { label: 'Taxa Conclusão', value: `${dashboardStats.avgCompletion}%`, color: 'from-purple-500 to-purple-600' },
           ].map((stat, i) => (
             <motion.div
               key={stat.label}
@@ -130,14 +144,88 @@ export function Dashboard() {
           ))}
         </div>
 
-        <DebriefDashboardCard
-          todayDebrief={todayDebrief}
-          onOpen={handleDebriefOpen}
-        />
+        {/* XP & Level Card */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.5 }}
+          className="bg-gray-800 rounded-xl border border-gray-700 p-6"
+        >
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <Trophy className="w-5 h-5 text-yellow-400" />
+              <h2 className="text-lg font-semibold">XP & Level</h2>
+            </div>
+            <AchievementBadge level={level} size="sm" showLabel={false} />
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            <div className="text-center p-3 bg-gray-700/50 rounded-lg">
+              <p className="text-xs text-gray-500 mb-1">Total XP</p>
+              <p className="text-xl font-bold text-gray-100 tabular-nums">{totalXP}</p>
+            </div>
+            <div className="text-center p-3 bg-gray-700/50 rounded-lg">
+              <p className="text-xs text-gray-500 mb-1">This week</p>
+              <p className="text-xl font-bold text-blue-400 tabular-nums">{weeklyXP}</p>
+            </div>
+            <div className="text-center p-3 bg-gray-700/50 rounded-lg relative group">
+              <p className="text-xs text-gray-500 mb-1 flex items-center justify-center gap-1">
+                <Zap className="w-3 h-3" /> Today
+              </p>
+              <p className="text-xl font-bold text-green-400 tabular-nums">
+                {dailyXP?.total ?? 0}
+              </p>
+              {dailyXP && (
+                <p className="text-[10px] text-gray-500 mt-1">
+                  {dailyXP.xpEligible
+                    ? `${dailyXP.completedTasks} tasks × 5 + bonus`
+                    : 'Need ≥80% for XP'}
+                </p>
+              )}
+              {dailyXP && dailyXP.total > 0 && (
+                <div className="pointer-events-none absolute right-0 bottom-full mb-2 w-44 opacity-0 group-hover:opacity-100 transition-opacity z-20">
+                  <div className="rounded-lg border border-gray-600 bg-gray-900 p-2 text-[11px] text-gray-300 shadow-xl space-y-1">
+                    <p className="font-semibold text-gray-200 mb-1">XP breakdown</p>
+                    <div className="flex justify-between">
+                      <span>Tasks</span>
+                      <span>+{dailyXP.taskXP}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Streak day</span>
+                      <span>+{dailyXP.streakDayBonus}</span>
+                    </div>
+                    {dailyXP.milestoneBonus > 0 && (
+                      <div className="flex justify-between">
+                        <span>Milestone</span>
+                        <span>+{dailyXP.milestoneBonus}</span>
+                      </div>
+                    )}
+                    {dailyXP.debriefXP > 0 && (
+                      <div className="flex justify-between">
+                        <span>Debrief</span>
+                        <span>+{dailyXP.debriefXP}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </motion.div>
 
-        <QuickAnalytics />
+        <ErrorBoundary fallbackTitle="Debrief card failed">
+          <DebriefDashboardCard
+            todayDebrief={todayDebrief}
+            onOpen={handleDebriefOpen}
+          />
+        </ErrorBoundary>
 
-        <TasksSection />
+        <ErrorBoundary fallbackTitle="Analytics failed">
+          <QuickAnalytics />
+        </ErrorBoundary>
+
+        <ErrorBoundary fallbackTitle="Mission list failed">
+          <TasksSection />
+        </ErrorBoundary>
       </motion.div>
 
       <DebriefModal

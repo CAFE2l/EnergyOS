@@ -5,25 +5,22 @@ import {
   getTodayDebrief,
   getAllDebriefs,
   getDebriefRange,
-  getDebriefStreak,
 } from '@/database/index';
+import { performSync } from '@/services/syncService';
 
 export function useDebrief() {
   const [todayDebrief, setTodayDebrief] = useState<DailyDebrief | undefined>(undefined);
   const [allDebriefs, setAllDebriefs] = useState<DailyDebrief[]>([]);
-  const [streak, setStreak] = useState(0);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
     setLoading(true);
-    const [today, all, s] = await Promise.all([
+    const [today, all] = await Promise.all([
       getTodayDebrief(),
       getAllDebriefs(),
-      getDebriefStreak(),
     ]);
     setTodayDebrief(today);
     setAllDebriefs(all);
-    setStreak(s);
     setLoading(false);
   }, []);
 
@@ -34,6 +31,10 @@ export function useDebrief() {
   const submitDebrief = useCallback(async (data: DebriefFormData) => {
     const entry = await saveDebrief(data);
     await refresh();
+    // Sync to Neon after debrief submission (fire-and-forget)
+    performSync().catch((err) => {
+      console.error('Post-debrief sync failed:', err);
+    });
     return entry;
   }, [refresh]);
 
@@ -44,7 +45,6 @@ export function useDebrief() {
   return {
     todayDebrief,
     allDebriefs,
-    streak,
     loading,
     submitDebrief,
     getRange,

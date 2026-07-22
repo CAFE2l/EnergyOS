@@ -1,28 +1,42 @@
-import { useState } from 'react';
-import { motion } from 'framer-motion';
+import { useState, useCallback } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Plus } from 'lucide-react';
 import { useTodayTasks } from '@/hooks/useTodayTasks';
 import { useToast } from '@/hooks/useToast';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { TaskList } from './TaskList';
+import { ScreenshotVerifier } from '@/components/leaderboard';
+import { SortableMissionList } from './SortableMissionList';
 import { TaskModal } from './TaskModal';
 import { DeleteConfirmModal } from './DeleteConfirmModal';
-import type { Task } from '@/types/index';
+import { MissionOrderingToolbar } from './MissionOrderingToolbar';
+import type { Task, Priority } from '@/types/index';
 
 export function TasksSection() {
-  const { tasks, loading, addTask, toggleTask, removeTask, editTask } = useTodayTasks();
+  const {
+    tasks,
+    loading,
+    sortMode,
+    addTask,
+    toggleTask,
+    removeTask,
+    editTask,
+    handleReorder,
+    sortByPriority,
+    sortByCreation,
+  } = useTodayTasks();
   const { success, error } = useToast();
-  
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [deleteTaskId, setDeleteTaskId] = useState<string | null>(null);
   const [operationLoading, setOperationLoading] = useState(false);
+  const [verifyTaskId, setVerifyTaskId] = useState<string | null>(null);
 
-  const handleCreateTask = async (data: { title: string }) => {
+  const handleCreateTask = async (data: { title: string; priority: Priority }) => {
     try {
       setOperationLoading(true);
-      await addTask(data.title);
+      await addTask(data.title, data.priority);
       success('Missão criada com sucesso! 🎯');
     } catch (err) {
       error('Erro ao criar missão');
@@ -39,11 +53,11 @@ export function TasksSection() {
     }
   };
 
-  const handleUpdateTask = async (data: { title: string }) => {
+  const handleUpdateTask = async (data: { title: string; priority: Priority }) => {
     if (!editingTask) return;
     try {
       setOperationLoading(true);
-      await editTask(editingTask.id, data.title);
+      await editTask(editingTask.id, data);
       setEditingTask(null);
       success('Missão atualizada com sucesso! ✏️');
     } catch (err) {
@@ -53,19 +67,37 @@ export function TasksSection() {
     }
   };
 
-  const handleToggleTask = async (id: string) => {
+  const handleToggleTask = useCallback(async (id: string, screenshotHash?: string) => {
     try {
       const task = tasks.find(t => t.id === id);
       if (!task) return;
-      
-      await toggleTask(id, !task.completed);
+
+      await toggleTask(id, !task.completed, { screenshotHash });
+      setVerifyTaskId(null);
       if (!task.completed) {
         success('Missão concluída! 🎉');
       }
     } catch (err) {
       error('Erro ao atualizar missão');
     }
-  };
+  }, [tasks, toggleTask, success, error]);
+
+  const handleToggleClick = useCallback((id: string) => {
+    const task = tasks.find(t => t.id === id);
+    if (!task) return;
+
+    if (task.completed) {
+      handleToggleTask(id);
+      return;
+    }
+
+    setVerifyTaskId(id);
+  }, [tasks, handleToggleTask]);
+
+  const handleVerified = useCallback((hash: string) => {
+    if (!verifyTaskId) return;
+    handleToggleTask(verifyTaskId, hash);
+  }, [verifyTaskId, handleToggleTask]);
 
   const handleDeleteClick = (id: string) => {
     setDeleteTaskId(id);
@@ -94,7 +126,7 @@ export function TasksSection() {
       transition={{ delay: 0.7 }}
     >
       <Card>
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-semibold">Missões do Dia</h2>
           <Button
             onClick={() => {
@@ -110,6 +142,17 @@ export function TasksSection() {
           </Button>
         </div>
 
+        {tasks.length > 0 && (
+          <div className="mb-4">
+            <MissionOrderingToolbar
+              sortMode={sortMode}
+              onSortPriority={sortByPriority}
+              onSortCreation={sortByCreation}
+              onResetManual={sortByPriority}
+            />
+          </div>
+        )}
+
         {loading ? (
           <div className="space-y-2">
             {[...Array(3)].map((_, i) => (
@@ -122,15 +165,47 @@ export function TasksSection() {
               />
             ))}
           </div>
+        ) : tasks.length === 0 ? (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="text-center py-12"
+          >
+            <p className="text-gray-400 mb-2">Nenhuma missão ainda</p>
+            <p className="text-gray-500 text-sm">Crie sua primeira missão para começar o dia</p>
+          </motion.div>
         ) : (
-          <TaskList
+          <>
+          <SortableMissionList
             tasks={tasks}
-            onToggle={handleToggleTask}
+            onToggle={handleToggleClick}
             onEdit={handleEditTask}
             onDelete={handleDeleteClick}
+            onReorder={handleReorder}
             loading={operationLoading}
-            empty={true}
           />
+
+          <AnimatePresence>
+            {verifyTaskId && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="overflow-hidden"
+              >
+                <div className="mt-3 space-y-2">
+                  <ScreenshotVerifier
+                    taskId={verifyTaskId}
+                    compact
+                    xpClaimed={5}
+                    onVerified={handleVerified}
+                    onCancel={() => setVerifyTaskId(null)}
+                  />
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          </>
         )}
       </Card>
 

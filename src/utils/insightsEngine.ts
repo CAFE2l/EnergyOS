@@ -146,6 +146,7 @@ function countObstacles(debriefs: DailyDebrief[]): Record<string, number> {
   const counts: Record<string, number> = {};
 
   debriefs.forEach(d => {
+    if (d.obstacle === 'none') return;
     counts[d.obstacle] = (counts[d.obstacle] || 0) + 1;
   });
 
@@ -176,30 +177,4 @@ export function getMostFrequentObstacle(debriefs: DailyDebrief[]): ObstacleType 
   const entries = Object.entries(counts).sort(([, a], [, b]) => b - a);
 
   return entries.length > 0 ? (entries[0][0] as ObstacleType) : null;
-}
-
-export function calculateStreak(debriefs: DailyDebrief[]): number {
-  if (debriefs.length === 0) return 0;
-
-  const sortedDebriefs = [...debriefs].sort((a, b) => 
-    new Date(b.date).getTime() - new Date(a.date).getTime()
-  );
-
-  let streak = 0;
-  const today = new Date();
-
-  for (let i = 0; i <= 365; i++) {
-    const checkDate = new Date(today);
-    checkDate.setDate(checkDate.getDate() - i);
-    const dateStr = checkDate.toISOString().split('T')[0];
-
-    const found = sortedDebriefs.find(d => d.date === dateStr);
-    if (found) {
-      streak++;
-    } else if (streak > 0) {
-      break;
-    }
-  }
-
-  return streak;
 }

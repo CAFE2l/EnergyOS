@@ -1,13 +1,15 @@
 import { motion } from 'framer-motion';
 import { useAnalytics } from '@/hooks/useAnalytics';
+import { useStreak } from '@/hooks/useStreak';
 import { Card } from '@/components/ui/Card';
-import { Zap, TrendingUp } from 'lucide-react';
+import { Zap, TrendingUp, Activity } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export function QuickAnalytics() {
-  const { disciplineScore, streak, avgMetrics, loading } = useAnalytics();
+  const { disciplineScore, avgMetrics, loading } = useAnalytics();
+  const { streak, loading: streakLoading } = useStreak();
 
-  if (loading) {
+  if (loading || streakLoading) {
     return (
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[1, 2, 3].map(i => (
@@ -43,19 +45,7 @@ export function QuickAnalytics() {
                 <p className="text-3xl font-bold text-blue-400">{disciplineScore}%</p>
                 <p className="text-xs text-gray-500 mt-1">Overall performance</p>
               </div>
-              <div className="w-20 h-12">
-                <svg
-                  viewBox="0 0 100 50"
-                  className="w-full h-full"
-                >
-                  <polyline
-                    points={`0,${50 - disciplineScore / 2} 20,${50 - (disciplineScore * 0.8) / 2} 40,${50 - (disciplineScore * 1.1) / 2} 60,${50 - (disciplineScore * 0.9) / 2} 80,${50 - (disciplineScore * 1.05) / 2} 100,${50 - (disciplineScore * 0.95) / 2}`}
-                    fill="none"
-                    stroke="#3b82f6"
-                    strokeWidth="2"
-                  />
-                </svg>
-              </div>
+              <Activity className="text-blue-400" size={24} />
             </div>
           </Card>
 

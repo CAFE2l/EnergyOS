@@ -1,24 +1,44 @@
 import { useState, useEffect } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { motion } from 'framer-motion';
 import { MainLayout } from '@/layouts/MainLayout';
 import { useAnalytics } from '@/hooks/useAnalytics';
+import { useStreak } from '@/hooks/useStreak';
+import { useLeaderboard } from '@/hooks/useLeaderboard';
 import { PerformanceOverviewCards } from '@/components/analytics/PerformanceCards';
 import { PerformanceChart } from '@/components/analytics/Charts';
 import { CorrelationInsights, ObstacleAnalysis, InsightsSkeleton } from '@/components/analytics/Insights';
 import { WeeklyPerformanceReport, WeeklyReportSkeleton } from '@/components/analytics/Reports';
+import { PriorityStatsCard } from '@/components/analytics/PriorityStatsCard';
+import { LeaderboardList, AchievementBadge } from '@/components/leaderboard';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Zap } from 'lucide-react';
+import { Trophy, Zap } from 'lucide-react';
+import { getTasksByPriorityStats } from '@/database/index';
+import { getLocalDateString } from '@/lib/dates';
 
 type Period = 7 | 30 | 90 | 365;
 
 export function AnalyticsPage() {
   const [period, setPeriod] = useState<Period>(7);
   const [mounted, setMounted] = useState(false);
+  const today = getLocalDateString();
+  const priorityStats = useLiveQuery(
+    () => getTasksByPriorityStats(today),
+    [today]
+  );
+  const { streak, totalXP, weeklyXP, level, dailyXP } = useStreak();
+  const {
+    entries: leaderboardEntries,
+    weekKey,
+    insights: leaderboardInsights,
+    loading: leaderboardLoading,
+    refresh: refreshLeaderboard,
+    syncing: leaderboardSyncing,
+  } = useLeaderboard({ autoSyncGlobal: true });
   const {
     loading,
     disciplineScore,
-    streak,
     avgMetrics,
     insights,
     weeklyReport,
@@ -28,18 +48,11 @@ export function AnalyticsPage() {
     sleepTrend,
     ratingTrend,
     obstacles,
-    refreshWithPeriod,
-  } = useAnalytics();
+  } = useAnalytics(period);
 
   useEffect(() => {
     setMounted(true);
   }, []);
-
-  useEffect(() => {
-    if (mounted && period) {
-      refreshWithPeriod(period);
-    }
-  }, [period, mounted, refreshWithPeriod]);
 
   if (!mounted) {
     return (
@@ -104,6 +117,89 @@ export function AnalyticsPage() {
             avgStress={avgMetrics.stress}
           />
         )}
+
+        {/* Priority Stats */}
+        {loading ? (
+          <div className="h-48 bg-gray-700/50 rounded-lg animate-pulse" />
+        ) : (
+          <PriorityStatsCard stats={priorityStats ?? []} />
+        )}
+
+        {/* Leaderboard & XP insights */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <Card className="lg:col-span-1 space-y-4">
+            <div className="flex items-center gap-2">
+              <Trophy className="w-5 h-5 text-yellow-400" />
+              <h2 className="text-lg font-semibold text-gray-100">Your standing</h2>
+            </div>
+            <div className="flex justify-center py-2">
+              <AchievementBadge level={level} totalXP={totalXP} size="lg" showProgress />
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-sm">
+              <div className="p-3 rounded-lg bg-gray-800/50">
+                <p className="text-xs text-gray-500">Weekly XP</p>
+                <p className="text-lg font-bold text-blue-400 tabular-nums">{weeklyXP}</p>
+              </div>
+              <div className="p-3 rounded-lg bg-gray-800/50">
+                <p className="text-xs text-gray-500">Rank</p>
+                <p className="text-lg font-bold text-gray-100 tabular-nums">
+                  {leaderboardInsights?.selfRank != null
+                    ? `#${leaderboardInsights.selfRank}`
+                    : '—'}
+                </p>
+              </div>
+              <div className="p-3 rounded-lg bg-gray-800/50 col-span-2">
+                <p className="text-xs text-gray-500 mb-1">Today&apos;s XP</p>
+                <p className="text-base font-semibold text-gray-200 tabular-nums">
+                  {dailyXP?.total ?? 0}
+                  <span className="text-xs text-gray-500 font-normal ml-2">
+                    {dailyXP?.xpEligible
+                      ? `(${dailyXP.completedTasks} tasks × 5 + day bonus)`
+                      : '(need ≥80% completion)'}
+                  </span>
+                </p>
+              </div>
+              {leaderboardInsights && leaderboardInsights.totalPlayers > 0 && (
+                <div className="p-3 rounded-lg bg-gray-800/50 col-span-2">
+                  <p className="text-xs text-gray-500">Field size</p>
+                  <p className="text-sm text-gray-300">
+                    {leaderboardInsights.totalPlayers} player
+                    {leaderboardInsights.totalPlayers !== 1 ? 's' : ''} ranked this week
+                    {leaderboardInsights.percentile != null &&
+                      ` · better than ${Math.max(0, leaderboardInsights.percentile - Math.round(100 / leaderboardInsights.totalPlayers))}%`}
+                  </p>
+                </div>
+              )}
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={leaderboardSyncing}
+              onClick={() => refreshLeaderboard(true)}
+              className="w-full"
+            >
+              Refresh leaderboard
+            </Button>
+          </Card>
+
+          <div className="lg:col-span-2">
+            <LeaderboardList
+              entries={leaderboardEntries}
+              weekKey={weekKey}
+              loading={leaderboardLoading}
+              tooltip={
+                dailyXP
+                  ? {
+                      taskXP: dailyXP.taskXP,
+                      streakDayBonus: dailyXP.streakDayBonus,
+                      milestoneBonus: dailyXP.milestoneBonus,
+                      debriefXP: dailyXP.debriefXP,
+                    }
+                  : null
+              }
+            />
+          </div>
+        </div>
 
         {/* Charts Row 1 */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

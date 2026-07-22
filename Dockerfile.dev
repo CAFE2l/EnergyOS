@@ -1,0 +1,30 @@
+# Development Dockerfile for EnergyOS
+FROM node:20-alpine
+
+# Install bash for better shell compatibility
+RUN apk add --no-cache bash
+
+# Set working directory
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+
+# Install all dependencies (including dev dependencies)
+RUN npm install
+
+# Copy source code
+COPY . .
+
+# Expose Vite dev server port
+EXPOSE 5173
+
+# Expose Node.js app port (if needed)
+EXPOSE 3000
+
+# Health check for dev server
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://localhost:5173/ || exit 1
+
+# Start development server
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]

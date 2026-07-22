@@ -1,40 +1,41 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { Task } from '@/types/index';
+import { useCallback, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import type { Task, Priority } from '@/types/index';
 import {
-  getTodayTasks,
+  db,
   completeTask,
   uncompleteTask,
   createTask,
   deleteTask,
   updateTask,
+  reorderTasks,
+  sortTasksByPriority,
+  sortTasksByCreation,
+  getTasksByPriorityStats,
 } from '@/database/index';
+import { getLocalDateString } from '@/lib/dates';
+
+export type SortMode = 'priority' | 'creation' | 'manual';
 
 export function useTodayTasks() {
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [loading, setLoading] = useState(true);
+  const today = getLocalDateString();
+  const [sortMode, setSortMode] = useState<SortMode>('manual');
 
-  const loadTasks = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await getTodayTasks();
-      setTasks(data);
-    } catch (error) {
-      console.error('Error loading tasks:', error);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const tasks = useLiveQuery(
+    async (): Promise<Task[]> => {
+      const items = await db.tasks.where('date').equals(today).toArray();
+      return items.sort((a: Task, b: Task) => (a.position ?? 0) - (b.position ?? 0));
+    },
+    [today]
+  );
 
-  useEffect(() => {
-    loadTasks();
-  }, [loadTasks]);
+  const loading = tasks === undefined;
+  const taskList = tasks ?? [];
 
   const addTask = useCallback(
-    async (title: string) => {
+    async (title: string, priority: Priority = 'medium') => {
       try {
-        const newTask = await createTask(title);
-        setTasks(prev => [...prev, newTask]);
-        return newTask;
+        return await createTask(title, priority);
       } catch (error) {
         console.error('Error creating task:', error);
         return null;
@@ -44,52 +45,89 @@ export function useTodayTasks() {
   );
 
   const toggleTask = useCallback(
-    async (id: string, completed: boolean) => {
+    async (id: string, completed: boolean, options?: { screenshotHash?: string }) => {
       try {
         if (completed) {
-          await completeTask(id);
+          await completeTask(id, { screenshotHash: options?.screenshotHash });
         } else {
           await uncompleteTask(id);
         }
-        await loadTasks();
       } catch (error) {
         console.error('Error toggling task:', error);
       }
     },
-    [loadTasks]
+    []
   );
 
-  const removeTask = useCallback(
-    async (id: string) => {
-      try {
-        await deleteTask(id);
-        await loadTasks();
-      } catch (error) {
-        console.error('Error deleting task:', error);
-      }
-    },
-    [loadTasks]
-  );
+  const removeTask = useCallback(async (id: string) => {
+    try {
+      await deleteTask(id);
+    } catch (error) {
+      console.error('Error deleting task:', error);
+    }
+  }, []);
 
   const editTask = useCallback(
-    async (id: string, title: string) => {
+    async (id: string, updates: { title?: string; priority?: Priority }) => {
       try {
-        await updateTask(id, { title });
-        await loadTasks();
+        await updateTask(id, updates);
       } catch (error) {
         console.error('Error updating task:', error);
       }
     },
-    [loadTasks]
+    []
   );
 
+  const handleReorder = useCallback(
+    async (orderedIds: string[]) => {
+      try {
+        setSortMode('manual');
+        await reorderTasks(orderedIds);
+      } catch (error) {
+        console.error('Error reordering tasks:', error);
+      }
+    },
+    []
+  );
+
+  const sortByPriority = useCallback(async () => {
+    try {
+      await sortTasksByPriority(today);
+      setSortMode('priority');
+    } catch (error) {
+      console.error('Error sorting by priority:', error);
+    }
+  }, [today]);
+
+  const sortByCreation = useCallback(async () => {
+    try {
+      await sortTasksByCreation(today);
+      setSortMode('creation');
+    } catch (error) {
+      console.error('Error sorting by creation:', error);
+    }
+  }, [today]);
+
+  const getPriorityStats = useCallback(async () => {
+    try {
+      return await getTasksByPriorityStats(today);
+    } catch (error) {
+      console.error('Error getting priority stats:', error);
+      return [];
+    }
+  }, [today]);
+
   return {
-    tasks,
+    tasks: taskList,
     loading,
+    sortMode,
     addTask,
     toggleTask,
     removeTask,
     editTask,
-    refresh: loadTasks,
+    handleReorder,
+    sortByPriority,
+    sortByCreation,
+    getPriorityStats,
   };
 }
